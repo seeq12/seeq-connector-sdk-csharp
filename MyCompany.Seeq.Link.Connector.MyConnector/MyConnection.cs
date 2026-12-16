@@ -153,6 +153,19 @@ namespace MyCompany.Seeq.Link.Connector {
         }
 
         public void Index(SyncMode syncMode) {
+            // By default, connections implementing IIndexingDatasourceConnection support SyncMode.Full only, where all
+            // items in the datasource are indexed and items no longer emitted during the run are archived in Seeq.
+            //
+            // Starting in Seeq.Link.SDK 100.42.0, connectors can implement ISyncModeAwareIndexingConnection instead of
+            // the obsolete Index(SyncMode) method to explicitly declare supported sync modes via SupportedSyncModes and
+            // implement IndexFull() and/or IndexIncremental():
+            //   - { SyncMode.Full }: full indexing only (default behaviour).
+            //   - { SyncMode.Full, SyncMode.Incremental }: enables both Full and Incremental index choices in Seeq
+            //     Administration; IndexIncremental() indexes new or changed items without archiving omitted items.
+            //   - { SyncMode.Incremental }: enables a single Request Incremental Index action in Seeq Administration
+            //     (throw NotSupportedException in IndexFull(), and also implement INonSchedulableIndexingConnection so
+            //     scheduled Full syncs are not dispatched).
+            //
             // An asset tree is exactly what it sounds like; a tree that describes your asset hierarchies and the relationships
             // between them. This means there needs to be a starting point; a root. This example shows how to create the root
             // asset in the Seeq database.
@@ -163,11 +176,6 @@ namespace MyCompany.Seeq.Link.Connector {
             // memory because it is harder to scale to indexing hundreds of thousands of signals. These examples
             // use IEnumerator (which can also be composed in a 'lazy' manner), and are ideal for using C#'s "yield
             // return" keyword.
-
-            // This function will potentially be called twice in a row. The first time, the DatasourceConnectionService
-            // will count and checksum all the calls you make to PutSignal(), PutAsset() etc. It will then use that
-            // information to determine if anything has changed since the last index operation. The first time it makes
-            // this Index() call, the syncMode will be SyncMode.INVENTORY.
 
             // Loop through all tags in our simulated datasource and tell Seeq Server about them
             this.syncAssets(rootAssetId);
