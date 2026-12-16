@@ -132,6 +132,51 @@ should be updated in all instances to reference the desired Seeq.Link.SDK, Seeq.
 Seeq.Link.Agent packages. The versions of these packages are always kept in sync, and all three should be set to the 
 same value. 
 
+### Indexing Sync Modes (`ISyncModeAwareIndexingConnection`)
+
+By default, an `IIndexingDatasourceConnection` supports `SyncMode.Full` only: each index run walks all metadata in the
+datasource and archives any previously indexed items that were not emitted during the run.
+
+Starting in `Seeq.Link.SDK` `100.42.0` (remember to also set `MinimumSeeqLinkSdkVersion` to `"100.42.0"` or newer in
+`AssemblyInfo.cs`), your connection class can implement `Seeq.Link.SDK.Interfaces.ISyncModeAwareIndexingConnection`
+instead of the obsolete `Index(SyncMode)` method to declare which indexing sync modes it supports:
+
+- **`new HashSet<SyncMode> { SyncMode.Full }`** — Full indexing only (the default when
+  `ISyncModeAwareIndexingConnection` is not implemented). Seeq Administration shows a single **Request Index** button.
+- **`new HashSet<SyncMode> { SyncMode.Full, SyncMode.Incremental }`** — Supports both full and incremental indexing.
+  Implement full discovery in `IndexFull()` and new/changed-item discovery in `IndexIncremental()` (incremental runs do
+  not archive omitted items). Seeq Administration offers a dropdown with **Full** and **Incremental** index options.
+  Because `SupportedSyncModes` is read on initialisation and again whenever a connection is reinitialised, a connection
+  may also vary its supported modes based on its configuration.
+- **`new HashSet<SyncMode> { SyncMode.Incremental }`** — Incremental indexing only. Implement `IndexIncremental()`,
+  throw `NotSupportedException` from `IndexFull()`, and also implement `INonSchedulableIndexingConnection` because
+  scheduled centralized indexing requests `SyncMode.Full`. Seeq Administration shows a single **Request Incremental
+  Index** button when manual indexing is enabled.
+
+```csharp
+public class MyConnection : ISignalPullDatasourceConnection, ISyncModeAwareIndexingConnection {
+    public ISet<SyncMode> SupportedSyncModes =>
+        new HashSet<SyncMode> { SyncMode.Full, SyncMode.Incremental };
+
+    public void IndexFull() {
+        // Index all items; items not emitted during a Full sync are archived by Seeq.
+    }
+
+    public void IndexIncremental() {
+        // Index only new or changed items; omitted items are not archived.
+    }
+
+    [Obsolete]
+    public void Index(SyncMode syncMode) {
+        if (syncMode == SyncMode.Incremental) {
+            this.IndexIncremental();
+        } else {
+            this.IndexFull();
+        }
+    }
+}
+```
+
 ## Deploying your Connector
 
 When you are ready to deploy your connector to a production environment, execute the `package` command. A zip file will
